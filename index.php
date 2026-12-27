@@ -1,6 +1,23 @@
 <?php
 require_once __DIR__ . '/koneksi.php';
+// Tautan media sosial footer. Isi URL akun resmi saat sudah tersedia.
+// Tautan yang masih kosong ditampilkan sebagai teks nonaktif.
+$socialLinks = [
+    'WhatsApp' => 'https://wa.me/6285212744417',
+    'Instagram' => '',
+    'Facebook' => '',
+    'TikTok' => '',
+];
 
+
+$officeAddress = ''; // Isi alamat lengkap kantor atau pool.
+$officeMapsUrl = ''; // Isi tautan Google Maps lokasi.
+$socialIcons = [
+    'WhatsApp' => '<path d="M20.5 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-4.6A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8.5 7.5c-.8.6-1 1.7-.5 2.8 1.1 2.6 3.4 4.8 6 5.7 1.1.4 2.2-.1 2.7-1l.4-1-2.7-1.3-.9 1c-1.7-.7-3-2-3.8-3.6l1-.9-1.2-2.5Z"/>',
+    'Instagram' => '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>',
+    'Facebook' => '<path fill="currentColor" stroke="none" d="M14 21v-8h3l.5-3H14V8.2c0-.9.3-1.5 1.7-1.5H18V4a25 25 0 0 0-2.8-.2c-2.8 0-4.7 1.7-4.7 4.8V10H8v3h2.5v8Z"/>',
+    'TikTok' => '<path fill="currentColor" stroke="none" d="M15 3h3c.3 2.2 1.5 3.6 3.5 4v3.2A8.1 8.1 0 0 1 18 9v7a5.6 5.6 0 1 1-5.6-5.6h.8v3.2a2.5 2.5 0 1 0 1.8 2.4Z"/>',
+];
 function e($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
@@ -31,6 +48,33 @@ $result = mysqli_stmt_get_result($stmt);
     
 
 <link rel="stylesheet" href="public-layout.css?v=2">
+<style>
+.home-footer { background: #10243e; color: #d2dfef; padding: 30px 0 16px; margin-top: auto; }
+.home-footer-grid { display: grid; grid-template-columns: 1.2fr .8fr 1fr 1.1fr; gap: 22px; padding-bottom: 22px; }
+.home-footer h2 { color: #fff; font-size: 16px; margin: 0 0 10px; }
+.home-footer p { color: #b8c9dc; font-size: 14px; margin-top: 8px; }
+.home-footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.home-footer-links a { color: #d2dfef; text-decoration: none; overflow-wrap: anywhere; }
+.home-footer-links a:hover { color: white; text-decoration: underline; }
+.home-footer-links a:focus-visible { outline: 2px solid #a8c5ff; outline-offset: 3px; }
+.home-social { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; }
+.home-social-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #ffffff17; color: #d9e8ff; flex-shrink: 0; }
+.home-social-icon svg, .home-location-icon { width: 18px; height: 18px; }
+.home-social.is-WhatsApp .home-social-icon { color: #7ee2ad; background: #1d493e; }
+.home-social.is-Instagram .home-social-icon { color: #ffacd5; background: #50334e; }
+.home-social.is-Facebook .home-social-icon { color: #9fc4ff; background: #243f68; }
+.home-social.is-TikTok .home-social-icon { color: #e4e9f1; background: #29384b; }
+.home-footer-pending { color: #a7b8cc; }
+.home-location { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.home-location-icon { flex-shrink: 0; margin-top: 2px; color: #91b9ff; }
+.home-footer-bottom { border-top: 1px solid #ffffff30; padding-top: 13px; font-size: 13px; color: #b8c9dc; }
+@media (max-width: 850px) {
+  .home-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+}
+@media (max-width: 420px) {
+  .home-footer-grid { grid-template-columns: 1fr; }
+}
+</style>
 </head>
 <body class="page-home">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -107,6 +151,53 @@ $result = mysqli_stmt_get_result($stmt);
         </section>
     </div>
 </main>
-<footer><div class="container footer-inner"><span>© <?= date('Y') ?> Shuttle Hiace</span><span>Sistem Informasi Manajemen Shuttle</span></div></footer>
+<footer class="home-footer">
+    <div class="container">
+        <div class="home-footer-grid">
+            <div>
+                <h2>Shuttle Hiace</h2>
+                <p>Layanan shuttle Kotabumi–Tanjung Karang dan sewa unit Hiace.</p>
+            </div>
+            <div>
+                <h2>Menu</h2>
+                <div class="home-footer-links">
+                    <a href="index.php">Jadwal perjalanan</a>
+                    <a href="cek_tiket.php">Cek tiket</a>
+                    <a href="carter.php">Sewa carter</a>
+                </div>
+            </div>
+            <div>
+                <h2>Media sosial</h2>
+                <div class="home-footer-links">
+                    <?php foreach ($socialLinks as $label => $url): ?>
+                        <?php if ($url !== ''): ?>
+                            <a class="home-social is-<?= e($label) ?>" href="<?= e($url) ?>" target="_blank" rel="noopener noreferrer">
+                        <?php else: ?>
+                            <span class="home-social home-footer-pending is-<?= e($label) ?>">
+                        <?php endif; ?>
+                            <span class="home-social-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><?= $socialIcons[$label] ?? '' ?></svg>
+                            </span>
+                            <?= e($label) ?>
+                        <?php if ($url !== ''): ?></a><?php else: ?></span><?php endif; ?>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <div>
+                <h2>Alamat lokasi</h2>
+                <div class="home-location">
+                    <svg class="home-location-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                    <span><?= e($officeAddress !== '' ? $officeAddress : 'Sekitar Stasiun Tanjung Karang / Plaza Pos, depan Gereja Katedral, Kel. Durian Payung, Kec. Tanjung Karang Pusat, Kota Bandar Lampung.') ?></span>
+                </div>
+                <?php if ($officeMapsUrl !== ''): ?>
+                    <div class="home-footer-links" style="margin-top: 10px">
+                        <a href="<?= e($officeMapsUrl) ?>" target="_blank" rel="noopener noreferrer">Buka Google Maps</a>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="home-footer-bottom">© <?= date('Y') ?> Shuttle Hiace</div>
+    </div>
+</footer>
 </body>
 </html>

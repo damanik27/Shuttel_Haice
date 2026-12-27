@@ -2,226 +2,216 @@
 include 'koneksi.php';
 
 $jadwal_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
-
-// Ambil detail jadwal & armada
-$query_jadwal = "SELECT jadwal.*, armada.nama_unit, armada.plat_nomor, armada.kapasitas_kursi 
-                 FROM jadwal 
-                 JOIN armada ON jadwal.armada_id = armada.id 
+$query_jadwal = "SELECT jadwal.*, armada.nama_unit, armada.plat_nomor, armada.kapasitas_kursi
+                 FROM jadwal JOIN armada ON jadwal.armada_id = armada.id
                  WHERE jadwal.id = $jadwal_id";
 $result_jadwal = mysqli_query($conn, $query_jadwal);
-$jadwal = mysqli_fetch_assoc($result_jadwal);
-
+$jadwal = $result_jadwal ? mysqli_fetch_assoc($result_jadwal) : null;
 if (!$jadwal) {
-    echo "<script>alert('Jadwal tidak ditemukan!'); window.location='index.php';</script>";
+    header('Location: index.php');
     exit;
 }
 
-// Ambil daftar kursi yang sudah terpesan pada jadwal ini
-$query_kursi = "SELECT nomor_kursi FROM detail_kursi WHERE jadwal_id = $jadwal_id";
-$result_kursi = mysqli_query($conn, $query_kursi);
+$result_kursi = mysqli_query($conn, "SELECT nomor_kursi FROM detail_kursi WHERE jadwal_id = $jadwal_id");
 $kursi_terisi = [];
-while ($row_k = mysqli_fetch_assoc($result_kursi)) {
-    $kursi_terisi[] = $row_k['nomor_kursi'];
+if ($result_kursi) {
+    while ($row = mysqli_fetch_assoc($result_kursi)) {
+        $kursi_terisi[] = (int) $row['nomor_kursi'];
+    }
+}
+$kapasitas = max(0, (int) $jadwal['kapasitas_kursi']);
+$harga = (int) $jadwal['harga'];
+function kursiEscape($value) {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+// Urutan kursi mengikuti denah armada 15 kursi.
+$barisKursi = [[2, 1], [5, 4, 3], [8, 7, 6], [11, 10, 9], [15, 14, 13, 12]];
+if ($kapasitas > 15) {
+    foreach (array_chunk(range(16, $kapasitas), 3) as $tambahan) {
+        $barisKursi[] = array_reverse($tambahan);
+    }
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pilih Kursi - NZR Shuttle</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pilih Kursi - Shuttle Hiace</title>
+    <link rel="stylesheet" href="public-layout.css">
     <style>
-        .seat {
-            font-weight: bold;
-            font-size: 14px;
-            transition: all 0.2s;
+        .seat-page { width: min(1120px, calc(100% - 48px)); margin: 26px auto 44px; }
+        .seat-intro { margin-bottom: 20px; }
+        .seat-intro h1 { font-size: clamp(27px, 3.5vw, 38px); letter-spacing: -1.2px; line-height: 1.2; }
+        .seat-intro p, .seat-muted { color: var(--muted); font-size: 14px; }
+        .seat-intro p { margin-top: 5px; }
+        .seat-back { display: inline-block; color: var(--blue); font-size: 14px; font-weight: 650; margin-bottom: 12px; }
+        .seat-layout { display: grid; grid-template-columns: minmax(230px, .8fr) minmax(0, 1.65fr); gap: 20px; align-items: start; }
+        .seat-panel { background: white; border: 1px solid var(--line); border-radius: 18px; padding: 22px; box-shadow: 0 5px 18px #1836540b; min-width: 0; }
+        .seat-panel h2 { font-size: 21px; letter-spacing: -.5px; }
+        .trip-route { font-size: 20px; font-weight: 750; line-height: 1.35; margin: 12px 0; }
+        .trip-info { display: grid; gap: 12px; margin: 18px 0; }
+        .trip-info div { display: grid; gap: 2px; }
+        .trip-info dt { color: var(--muted); font-size: 12px; font-weight: 600; }
+        .trip-info dd { margin: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+        .trip-price { border-top: 1px solid var(--line); padding-top: 14px; color: #2457bd; font-size: 21px; font-weight: 750; }
+        .trip-price small { font-size: 13px; color: var(--muted); font-weight: 500; }
+        .seat-legend { display: flex; flex-wrap: wrap; gap: 9px 16px; margin: 16px 0; font-size: 13px; color: var(--muted); }
+        .seat-legend span { display: inline-flex; align-items: center; gap: 6px; }
+        .seat-dot { width: 15px; height: 15px; border-radius: 4px; border: 1px solid; }
+        .dot-free { background: #e6f6ee; border-color: #369b70; }
+        .dot-selected { background: #245fe4; border-color: #245fe4; }
+        .dot-busy { background: #dce2ea; border-color: #a1adbc; }
+        .seat-map { max-width: 390px; margin: 0 auto 18px; padding: 17px; border: 1px solid #d2deeb; border-radius: 30px 30px 18px 18px; background: #f5f8fc; }
+        .map-end { text-align: center; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .7px; }
+        .map-end.front { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+        .map-end.rear { padding-top: 12px; border-top: 1px solid var(--line); }
+        .map-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 10px 0; }
+        .map-row.front-row { grid-template-columns: repeat(2, minmax(0, 1fr)) 1.35fr; margin: 12px 0; }
+        .map-row.back-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .seat-option { position: relative; min-width: 0; margin: 0; cursor: pointer; }
+        .seat-option input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+        .seat-face, .driver-seat { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 55px; border-radius: 10px; }
+        .seat-face { border: 1px solid #78b99a; background: #e6f6ee; color: #076644; font-size: 17px; font-weight: 750; }
+        .seat-option:hover .seat-face { border-color: #238658; }
+        .seat-option input:checked + .seat-face { background: var(--blue); border-color: var(--blue); color: white; }
+        .seat-option input:focus-visible + .seat-face { outline: 3px solid #80aaff; outline-offset: 2px; }
+        .seat-face.busy { border: 1px solid #c4ceda; background: #dce2ea; color: #5b6878; cursor: not-allowed; }
+        .seat-face small, .driver-seat small { font-size: 10px; font-weight: 600; }
+        .driver-seat { background: #fff0cf; color: #795000; font-size: 12px; font-weight: 700; }
+        .driver-seat svg { width: 20px; height: 20px; }
+        .seat-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: #edf4ff; color: #214eaa; }
+        .seat-summary strong { display: block; overflow-wrap: anywhere; }
+        .seat-summary small { display: block; font-size: 12px; }
+        .seat-total { font-size: 21px; font-weight: 750; }
+        .seat-divider { border: 0; border-top: 1px solid var(--line); margin: 22px 0; }
+        .booking-fields { display: grid; gap: 13px; margin: 14px 0 18px; }
+        .booking-fields label { margin-bottom: 5px; }
+        .seat-submit { width: 100%; }
+        .seat-error { color: #a52e34; font-size: 14px; margin-top: 10px; }
+        @media (min-width: 850px) { .trip-panel { position: sticky; top: 16px; } }
+        @media (max-width: 760px) {
+            .seat-page { width: calc(100% - 28px); margin-top: 18px; }
+            .seat-layout { grid-template-columns: 1fr; gap: 12px; }
+            .seat-panel { padding: 16px; }
+            .trip-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 360px) {
+            .seat-map { padding: 10px; }
+            .map-row { gap: 5px; }
         }
     </style>
 </head>
-<body class="bg-light">
-
-    <nav class="navbar navbar-dark bg-dark shadow-sm">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="index.php"><i class="fa-solid fa-van-shuttle text-warning me-2"></i> NZR Shuttle - Pilih Kursi</a>
-        </div>
-    </nav>
-
-    <div class="container my-5">
-        <div class="row">
-            <!-- Informasi Perjalanan -->
-            <div class="col-md-4 mb-4">
-                <div class="card shadow-sm border-0">
-                    <div class="card-body">
-                        <h4 class="fw-bold text-primary mb-3">Detail Perjalanan</h4>
-                        <p class="mb-1">Layanan: <span class="badge bg-warning text-dark"><?= $jadwal['jenis_layanan']; ?></span></p>
-                        <p class="mb-1">Rute: <strong><?= $jadwal['kota_asal']; ?> ➔ <?= $jadwal['kota_tujuan']; ?></strong></p>
-                        <p class="mb-1">Armada: <strong><?= $jadwal['nama_unit']; ?></strong></p>
-                        <p class="mb-1">Plat Nomor: <strong><?= $jadwal['plat_nomor']; ?></strong></p>
-                        <p class="mb-1">Tanggal: <strong><?= date('d M Y', strtotime($jadwal['tanggal'])); ?></strong></p>
-                        <p class="mb-1">Jam: <strong><?= date('H:i', strtotime($jadwal['jam_berangkat'])); ?> WIB</strong></p>
-                        <hr>
-                        <h5 class="text-success fw-bold">Rp <?= number_format($jadwal['harga'], 0, ',', '.'); ?> <small class="text-muted fs-6">/ kursi</small></h5>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Denah Kursi & Form Pemesanan -->
-            <div class="col-md-8">
-                <div class="card shadow-sm border-0 p-4">
-                    <h4 class="fw-bold mb-2">Pilih Nomor Kursi (Kapasitas: <?= $jadwal['kapasitas_kursi']; ?> Kursi)</h4>
-                    <p class="text-muted small">Klik nomor kursi yang ingin dipesan (Hijau = Tersedia, Abu-abu = Terisi).</p>
-
-                    <!-- Keterangan Status Kursi -->
-                    <div class="d-flex gap-3 mb-4">
-                        <div class="d-flex align-items-center gap-2"><span class="badge bg-success p-2"></span> <small>Tersedia</small></div>
-                        <div class="d-flex align-items-center gap-2"><span class="badge bg-secondary p-2"></span> <small>Terisi</small></div>
-                    </div>
-
-                    <form action="proses_pemesanan.php" method="POST">
-                        <input type="hidden" name="jadwal_id" value="<?= $jadwal_id; ?>">
-
-                        <!-- Visualisasi Denah Kursi (Dimulai dari Kanan) -->
-                        <div class="border rounded-4 p-4 bg-white mb-4 mx-auto shadow-sm" style="max-width: 450px;">
-                            <div class="text-center text-muted small fw-bold mb-3 border-bottom pb-2">DEPAN (KABIN KEMUDI)</div>
-                            
-                            <!-- Baris Depan: Kursi 2 (kiri) & Kursi 1 (tengah) & DRIVER (kanan) -->
-                            <div class="row mb-3 justify-content-between align-items-center">
-                                <div class="col-8">
-                                    <div class="d-flex gap-2">
-                                        <?php 
-                                        for($i=2; $i>=1; $i--) {
-                                            if($i > $jadwal['kapasitas_kursi']) continue;
-                                            $is_booked = in_array($i, $kursi_terisi);
-                                        ?>
-                                            <?php if ($is_booked) { ?>
-                                                <button type="button" class="btn btn-secondary seat w-100 py-2" disabled style="max-width: 55px;">
-                                                    <?= $i; ?><br><small style="font-size:8px;">Full</small>
-                                                </button>
-                                            <?php } else { ?>
-                                                <input type="checkbox" class="btn-check" name="kursi[]" id="seat_<?= $i; ?>" value="<?= $i; ?>">
-                                                <label class="btn btn-outline-success seat w-100 d-flex flex-column align-items-center justify-content-center py-2" for="seat_<?= $i; ?>" style="max-width: 55px;">
-                                                    <span><?= $i; ?></span>
-                                                </label>
-                                            <?php } ?>
-                                        <?php } ?>
-                                    </div>
-                                </div>
-                                <div class="col-4 text-center">
-                                    <div class="p-2 border rounded bg-warning bg-opacity-25 text-dark fw-bold small">
-                                        <i class="fa-solid fa-id-card-clip d-block"></i> DRIVER
-                                    </div>
-                                </div>
-                            </div>
-
-                            <hr class="text-muted opacity-25">
-
-                            <!-- Baris 2 (Mulai dari Kanan: 5, 4, 3) -->
-                            <div class="d-flex justify-content-between mb-2">
-                                <?php for($i=5; $i>=3; $i--) { 
-                                    if($i > $jadwal['kapasitas_kursi']) continue;
-                                    $is_booked = in_array($i, $kursi_terisi);
-                                ?>
-                                    <?php if ($is_booked) { ?>
-                                        <button type="button" class="btn btn-secondary seat py-2" disabled style="width: 30%;">
-                                            <?= $i; ?> (Full)
-                                        </button>
-                                    <?php } else { ?>
-                                        <input type="checkbox" class="btn-check" name="kursi[]" id="seat_<?= $i; ?>" value="<?= $i; ?>">
-                                        <label class="btn btn-outline-success seat text-center py-2" for="seat_<?= $i; ?>" style="width: 30%;">
-                                            <?= $i; ?>
-                                        </label>
-                                    <?php } ?>
-                                <?php } ?>
-                            </div>
-
-                            <!-- Baris 3 (Mulai dari Kanan: 8, 7, 6) -->
-                            <div class="d-flex justify-content-between mb-2">
-                                <?php for($i=8; $i>=6; $i--) { 
-                                    if($i > $jadwal['kapasitas_kursi']) continue;
-                                    $is_booked = in_array($i, $kursi_terisi);
-                                ?>
-                                    <?php if ($is_booked) { ?>
-                                        <button type="button" class="btn btn-secondary seat py-2" disabled style="width: 30%;">
-                                            <?= $i; ?> (Full)
-                                        </button>
-                                    <?php } else { ?>
-                                        <input type="checkbox" class="btn-check" name="kursi[]" id="seat_<?= $i; ?>" value="<?= $i; ?>">
-                                        <label class="btn btn-outline-success seat text-center py-2" for="seat_<?= $i; ?>" style="width: 30%;">
-                                            <?= $i; ?>
-                                        </label>
-                                    <?php } ?>
-                                <?php } ?>
-                            </div>
-
-                            <!-- Baris 4 (Mulai dari Kanan: 11, 10, 9) -->
-                            <div class="d-flex justify-content-between mb-3">
-                                <?php for($i=11; $i>=9; $i--) { 
-                                    if($i > $jadwal['kapasitas_kursi']) continue;
-                                    $is_booked = in_array($i, $kursi_terisi);
-                                ?>
-                                    <?php if ($is_booked) { ?>
-                                        <button type="button" class="btn btn-secondary seat py-2" disabled style="width: 30%;">
-                                            <?= $i; ?> (Full)
-                                        </button>
-                                    <?php } else { ?>
-                                        <input type="checkbox" class="btn-check" name="kursi[]" id="seat_<?= $i; ?>" value="<?= $i; ?>">
-                                        <label class="btn btn-outline-success seat text-center py-2" for="seat_<?= $i; ?>" style="width: 30%;">
-                                            <?= $i; ?>
-                                        </label>
-                                    <?php } ?>
-                                <?php } ?>
-                            </div>
-
-                            <hr class="text-muted opacity-25">
-
-                            <!-- Baris Paling Belakang (15, 14, 13, 12 atau menyesuaikan kapasitas) -->
-                            <div class="d-flex justify-content-between">
-                                <?php 
-                                $limit_belakang = ($jadwal['kapasitas_kursi'] < 15) ? 14 : 15;
-                                for($i=$limit_belakang; $i>=12; $i--) { 
-                                    $is_booked = in_array($i, $kursi_terisi);
-                                ?>
-                                    <?php if ($is_booked) { ?>
-                                        <button type="button" class="btn btn-secondary seat py-2 px-1" disabled style="width: 22%; font-size: 0.8rem;">
-                                            <?= $i; ?> (Full)
-                                        </button>
-                                    <?php } else { ?>
-                                        <input type="checkbox" class="btn-check" name="kursi[]" id="seat_<?= $i; ?>" value="<?= $i; ?>">
-                                        <label class="btn btn-outline-success seat text-center py-2 px-1" for="seat_<?= $i; ?>" style="width: 22%; font-size: 0.9rem;">
-                                            <?= $i; ?>
-                                        </label>
-                                    <?php } ?>
-                                <?php } ?>
-                            </div>
-
-                            <div class="text-center text-muted small fw-bold mt-3 border-top pt-2">BELAKANG (PINTU / BAGASI)</div>
-                        </div>
-
-                        <!-- Form Data Penumpang -->
-                        <h5 class="fw-bold mb-3">Data Pemesan</h5>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold small">Nama Lengkap</label>
-                            <input type="text" name="nama" class="form-control" required placeholder="Masukkan nama sesuai KTP">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold small">Nomor WhatsApp / HP</label>
-                            <input type="text" name="no_hp" class="form-control" required placeholder="Contoh: 081234567890">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold small">Titik Jemput / Alamat Penjemputan</label>
-                            <textarea name="tit_jemput" class="form-control" rows="2" required placeholder="Contoh: Jl. Lintas Sumatra Kotabumi / Alamat rumah penjemputan"></textarea>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary w-100 fw-bold py-2 shadow-sm">Lanjutkan Pemesanan</button>
-                    </form>
-                </div>
-            </div>
-        </div>
+<body>
+<?php include 'navbar.php'; ?>
+<main class="seat-page">
+    <div class="seat-intro">
+        <h1>Pilih kursi perjalanan</h1>
+        <p>Pilih kursi yang tersedia, lalu isi data pemesan untuk melanjutkan.</p>
     </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <div class="seat-layout">
+        <aside class="seat-panel trip-panel">
+            <h2>Detail perjalanan</h2>
+            <p class="trip-route"><?= kursiEscape($jadwal['kota_asal']) ?> → <?= kursiEscape($jadwal['kota_tujuan']) ?></p>
+            <span class="service"><?= kursiEscape($jadwal['jenis_layanan']) ?></span>
+            <dl class="trip-info">
+                <div><dt>Tanggal</dt><dd><?= date('d M Y', strtotime($jadwal['tanggal'])) ?></dd></div>
+                <div><dt>Jam berangkat</dt><dd><?= date('H:i', strtotime($jadwal['jam_berangkat'])) ?> WIB</dd></div>
+                <div><dt>Armada</dt><dd><?= kursiEscape($jadwal['nama_unit']) ?></dd></div>
+                <div><dt>Plat nomor</dt><dd><?= kursiEscape($jadwal['plat_nomor']) ?></dd></div>
+            </dl>
+            <div class="trip-price">Rp <?= number_format($harga, 0, ',', '.') ?> <small>/ kursi</small></div>
+        </aside>
+        <section class="seat-panel" aria-labelledby="seat-heading">
+            <h2 id="seat-heading">Denah kursi</h2>
+            <p class="seat-muted">Kapasitas <?= $kapasitas ?> kursi. Anda dapat memilih lebih dari satu kursi.</p>
+            <div class="seat-legend" aria-label="Keterangan kursi">
+                <span><i class="seat-dot dot-free"></i> Tersedia</span>
+                <span><i class="seat-dot dot-selected"></i> Dipilih</span>
+                <span><i class="seat-dot dot-busy"></i> Terisi</span>
+            </div>
+            <form id="booking-form" action="proses_pemesanan.php" method="POST">
+                <input type="hidden" name="jadwal_id" value="<?= $jadwal_id ?>">
+                <div class="seat-map">
+                    <div class="map-end front">DEPAN · KABIN KEMUDI</div>
+                    <?php foreach ($barisKursi as $index => $baris): ?>
+                        <?php $nomorBaris = array_filter($baris, function ($n) use ($kapasitas) { return $n <= $kapasitas; }); ?>
+                        <?php if (!$nomorBaris && $index !== 0) continue; ?>
+                        <div class="map-row <?= $index === 0 ? 'front-row' : (count($nomorBaris) === 4 ? 'back-row' : '') ?>">
+                            <?php foreach ($nomorBaris as $nomor): ?>
+                                <?php if (in_array($nomor, $kursi_terisi, true)): ?>
+                                    <div class="seat-face busy" aria-label="Kursi <?= $nomor ?> terisi"><?= $nomor ?><small>Terisi</small></div>
+                                <?php else: ?>
+                                    <label class="seat-option">
+                                        <input type="checkbox" name="kursi[]" value="<?= $nomor ?>" aria-label="Kursi <?= $nomor ?>">
+                                        <span class="seat-face"><?= $nomor ?><small>Tersedia</small></span>
+                                    </label>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                            <?php if ($index === 0): ?>
+                                <div class="driver-seat">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3 10h7m4 0h7m-9 4v7"/></svg>
+                                    Sopir
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                    <div class="map-end rear">BELAKANG</div>
+                </div>
+                <div class="seat-summary" aria-live="polite">
+                    <div><small>Kursi dipilih</small><strong id="selected-seats">Belum ada</strong></div>
+                    <div><small>Total harga</small><strong class="seat-total" id="seat-total">Rp 0</strong></div>
+                </div>
+                <p id="seat-error" class="seat-error" role="alert" hidden>Pilih minimal satu kursi sebelum melanjutkan.</p>
+                <hr class="seat-divider">
+                <h2>Data pemesan</h2>
+                <p class="seat-muted">Isi data yang dapat dihubungi oleh admin.</p>
+                <div class="booking-fields">
+                    <div>
+                        <label for="nama">Nama lengkap</label>
+                        <input id="nama" name="nama" type="text" autocomplete="name" required placeholder="Masukkan nama lengkap">
+                    </div>
+                    <div>
+                        <label for="no_hp">Nomor WhatsApp / HP</label>
+                        <input id="no_hp" name="no_hp" type="tel" autocomplete="tel" required placeholder="Contoh: 081234567890">
+                    </div>
+                    <div>
+                        <label for="titik_jemput">Titik jemput / alamat</label>
+                        <textarea id="titik_jemput" name="titik_jemput" rows="3" required placeholder="Masukkan alamat atau patokan penjemputan"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="seat-submit">Lanjutkan pemesanan</button>
+            </form>
+        </section>
+    </div>
+</main>
+<script>
+const form = document.getElementById('booking-form');
+const seats = Array.from(form.querySelectorAll('input[name="kursi[]"]'));
+const selected = document.getElementById('selected-seats');
+const total = document.getElementById('seat-total');
+const error = document.getElementById('seat-error');
+const price = <?= $harga ?>;
+function updateSeats() {
+    const numbers = seats.filter(seat => seat.checked).map(seat => Number(seat.value)).sort((a, b) => a - b);
+    selected.textContent = numbers.length ? numbers.join(', ') + ' (' + numbers.length + ' kursi)' : 'Belum ada';
+    total.textContent = 'Rp ' + (numbers.length * price).toLocaleString('id-ID');
+    if (numbers.length) error.hidden = true;
+    seats.forEach(seat => {
+        seat.nextElementSibling.querySelector('small').textContent = seat.checked ? 'Dipilih' : 'Tersedia';
+    });
+}
+seats.forEach(seat => seat.addEventListener('change', updateSeats));
+form.addEventListener('submit', event => {
+    if (!seats.some(seat => seat.checked)) {
+        event.preventDefault();
+        error.hidden = false;
+        if (seats.length) seats[0].focus();
+        else error.scrollIntoView({block: 'center'});
+    }
+});
+updateSeats();
+</script>
 </body>
 </html>
