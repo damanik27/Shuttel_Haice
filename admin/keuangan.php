@@ -54,24 +54,16 @@ $result_carter = mysqli_query($conn, "SELECT carter.*, armada.nama_unit FROM car
 <html lang="id">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Manajemen Keuangan - Admin NZR Shuttle</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
 
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm py-3">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="index.php"><i class="fa-solid fa-gauge-high text-warning me-2"></i> Admin NZR Shuttle</a>
-            <div class="navbar-nav me-auto ms-3">
-                <a class="nav-link" href="index.php">Pemesanan</a>
-                <a class="nav-link" href="kelola_jadwal.php">Jadwal</a>
-                <a class="nav-link active" href="keuangan.php">Keuangan & Carter</a>
-                <a class="nav-link" href="kelola_armada.php">Armada</a>
-            </div>
-            <a href="logout.php" class="btn btn-danger btn-sm">Logout</a>
-        </div>
-    </nav>
+    <div class="sh-layout">
+<?php require __DIR__ . "/admin-sidebar.php"; ?>
+<main class="sh-content">
 
     <div class="container my-4">
         <h3 class="fw-bold text-dark mb-3"><i class="fa-solid fa-wallet text-success me-2"></i> Manajemen Keuangan & Operasional</h3>
@@ -211,5 +203,7 @@ $result_carter = mysqli_query($conn, "SELECT carter.*, armada.nama_unit FROM car
     <?php } ?>
 </td>
 
+</main>
+</div>
 </body>
 </html>
